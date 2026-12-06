@@ -11,7 +11,7 @@
 
 Edge-native security toolkit for modern TypeScript runtimes.
 
-Current release scope: `v0.4.0` adds challenge mode, generic middleware, composite presets, Deno KV, and multi-runtime CI.
+Current release scope: `v0.6.0` adds `retryAfterSeconds` and a public `blockedResponse` helper.
 
 **Documentation:** [jose-compu.github.io/edgeshield](https://jose-compu.github.io/edgeshield/) (source on the [`docs`](https://github.com/jose-compu/edgeshield/tree/docs/docs) branch)
 
@@ -24,7 +24,7 @@ npm install edgeshield
 ## Quick Start
 
 ```ts
-import { rateLimit, slidingWindow } from "edgeshield/ratelimit";
+import { rateLimit, slidingWindow, blockedResponse } from "edgeshield/ratelimit";
 import { memory } from "edgeshield/storage/memory";
 
 const limiter = rateLimit({
@@ -34,9 +34,39 @@ const limiter = rateLimit({
 
 const result = await limiter.check(request);
 if (!result.success) {
-  return new Response("Too Many Requests", { status: 429, headers: result.headers });
+  return blockedResponse(429, "rate_limited", result.headers);
 }
 ```
+
+## Rate Limit Algorithms
+
+```ts
+import {
+  rateLimit,
+  slidingWindow,
+  fixedWindow,
+  tokenBucket,
+  leakyBucket
+} from "edgeshield/ratelimit";
+import { memory } from "edgeshield/storage/memory";
+
+const storage = memory();
+
+// Window counters — duration strings: "10s" | "5m" | "1h" | "1d"
+rateLimit({ storage, algorithm: slidingWindow(100, "15m") });
+rateLimit({ storage, algorithm: fixedWindow(1000, "1h") });
+
+// Bucket algorithms — rate strings: "1/s" | "10/m" | "100/h"
+rateLimit({ storage, algorithm: tokenBucket(10, "1/s") });
+rateLimit({ storage, algorithm: leakyBucket(50, "10/m") });
+```
+
+| Algorithm | Signature | Best for |
+|---|---|---|
+| `slidingWindow` | `(limit, window)` | Smooth burst control over a rolling window |
+| `fixedWindow` | `(limit, window)` | Simple counters with lower storage cost |
+| `tokenBucket` | `(capacity, refillRate)` | Sustained rate with short bursts up to capacity |
+| `leakyBucket` | `(capacity, drainRate)` | Smooth outbound pacing; rejects when the queue is full |
 
 ## Bot Guard (v0.2.0)
 
@@ -217,6 +247,8 @@ const storage = memory();
 const apiLimiter = presets.api({ storage, limit: 100, window: "15m" });
 const authLimiter = presets.auth({ storage });
 const pageLimiter = presets.page({ storage });
+const strictLimiter = presets.strict({ storage }); // 20 / 15m
+const lenientLimiter = presets.lenient({ storage }); // 1000 / 1m
 
 // Composite shields (rate limit + bot + optional CSRF)
 const apiShield = presets.apiShield({
@@ -269,26 +301,76 @@ All adapters run through a shared conformance suite in CI (`test/storage/adapter
 | Node.js 20/22 | `test` | lint, typecheck, coverage, build, size check |
 | Bun | `bun` | `bun run test` against source |
 | Deno 2.x | `deno` | smoke tests against built `dist/` output |
+| Miniflare / workerd | `miniflare` | Cloudflare KV adapter + rate-limit against real KV |
 
 Local commands:
 
 ```bash
 npm run test:bun
 npm run build && npm run test:deno
+npm run test:miniflare
 ```
 
-## Features in v0.4.0
+## Algorithm cheat sheet
 
-- Sliding and fixed window algorithms
-- Multi-tier rate limiting
-- Bot detection (`detect`, `block`, and `challenge` modes)
+| Algorithm | Constructor | Best for | Notes |
+|---|---|---|---|
+| Sliding window | `slidingWindow(limit, window)` | API quotas with smooth edges | Counts events in a rolling window (`windowMs`). |
+| Fixed window | `fixedWindow(limit, window)` | Simple counters, cheap storage | Resets on window boundaries; can burst at edges. |
+| Token bucket | `tokenBucket(capacity, refillRate)` | Sustained rate + short bursts | `refillRate` is a rate string (`"10/s"`, `"100/m"`, …). |
+| Leaky bucket | `leakyBucket(capacity, drainRate)` | Smoothing bursty traffic | Queue drains at `drainRate`; overflow rejects. |
+
+Multi-tier policies (burst + sustained): use `multiTier(...)` so the first failing tier short-circuits:
+
+```ts
+import { rateLimit, multiTier, slidingWindow, memory } from "edgeshield";
+
+const limiter = rateLimit({
+  storage: memory(),
+  tiers: multiTier(
+    { name: "burst", algorithm: slidingWindow(10, "1s") },
+    { name: "sustained", algorithm: slidingWindow(1000, "1h") }
+  ),
+  onDecision: ({ result }) => {
+    // analytics: result.success, result.reason, result.meta.tier
+  }
+});
+```
+
+## Troubleshooting
+
+### Storage adapters
+
+- **Counters reset between requests:** `memory()` is per-isolate / per-process. Use Upstash, Cloudflare KV, Vercel KV, or Deno KV when instances do not share RAM.
+- **Cold starts / multiple isolates:** in-process counters do not converge. Prefer durable storage for production limits.
+- **Upstash / Redis errors:** ensure `increment` is atomic and TTL is set on first write. Fail-open (`failOpen: true`, default) allows traffic when storage throws; set `failOpen: false` to deny on errors.
+- **KV eventual consistency:** Cloudflare/Vercel KV may lag across regions; limits are best-effort, not perfect global locks.
+
+### Clock skew
+
+- Window and bucket algorithms use the **runtime wall clock** (`Date.now()`).
+- Large skew between edge regions can shorten or lengthen effective windows.
+- Keep NTP healthy on self-hosted runtimes; on managed edge, prefer shorter windows and multi-tier limits rather than relying on perfect time sync.
+- Token/leaky bucket refill math is time-based: a client jumping clocks forward can gain tokens; pair with identity binding and bot checks for abuse-sensitive routes.
+
+### CSRF `ignorePaths`
+
+- Exact paths: `"/health"` matches only that pathname.
+- Prefix globs: `"/webhooks/**"` matches `/webhooks` and `/webhooks/...`, not `/webhooks-extra`.
+
+## Features (current)
+
+- Sliding window, fixed window, token bucket, and leaky bucket algorithms
+- Multi-tier rate limiting (`multiTier` + `onDecision` analytics hooks)
+- Bot detection (`detect`, `block`, and `challenge` modes) with crawler/CLI UA signals
 - Sloth VDF challenge support for suspicious bot traffic
 - CSRF protection (`double-submit` and `origin-check`)
-- Memory, Upstash, Cloudflare KV, Vercel KV, and Deno KV adapters
-- Next.js, Hono, and generic middleware helpers
-- Configuration presets and composite shields
+- Memory, Upstash (pipeline INCR+PEXPIRE), Cloudflare KV / Rate Limit binding, Vercel KV, Deno KV
+- Next.js, Hono, SvelteKit, Astro, and generic middleware helpers
+- Configuration presets (`api` / `auth` / `page` / `strict` / `lenient`) and composite shields
 - Bundle size budget enforced in CI (`npm run size:check`)
 - TypeScript-first API
+- `retryAfterSeconds(result)` and `blockedResponse()` for 429 handling
 
 ## Comparison
 
@@ -311,6 +393,7 @@ Note: the table reflects the full product vision across roadmap versions.
 - `v0.2.0` — Bot detection module + Cloudflare KV adapter
 - `v0.3.0` — CSRF module + Hono middleware + Vercel KV adapter
 - `v0.4.0` — Challenge mode, generic middleware, presets, Deno KV adapter, conformance suite, multi-runtime CI
+- `v0.5.0` — Token bucket and leaky bucket algorithms
 - `v1.0.0` — Stable API, full docs site, all adapters battle-tested
 
 ## Build And Test
@@ -342,3 +425,30 @@ Manual publish:
 npm run prepublishOnly
 npm publish --access public
 ```
+
+## Community
+
+- [Contributing Guidelines](./CONTRIBUTING.md) — how to set up the dev environment and submit PRs
+- [Code of Conduct](./CODE_OF_CONDUCT.md) — our community standards
+- [Security Policy](./SECURITY.md) — how to report vulnerabilities
+- [Good First Issues](https://github.com/jose-compu/edgeshield/issues?q=is%3Aopen+is%3Aissue+label%3A%22good+first+issue%22) — starter tasks for new contributors
+## Adopters
+
+Using EdgeShield in production? We'd love to hear from you! To add your project to this list, open a PR adding a row to the table below:
+
+| Project | URL | Use case |
+|---------|-----|----------|
+| <!-- Add your project here --> | | |
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for guidelines on how to submit your entry.
+## Good First Issues
+
+New to EdgeShield? We welcome first-time contributors! A good first contribution here usually involves:
+
+- **Tests**: Adding unit test coverage for edge cases (Vitest)
+- **Documentation**: Improving README, inline comments, or JSDoc annotations
+- **Examples**: Creating small runnable demo apps under `examples/`
+
+Browse all [good first issues](https://github.com/jose-compu/edgeshield/issues?q=is%3Aopen+is%3Aissue+label%3A%22good+first+issue%22) to find something to work on.
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for contribution guidelines.

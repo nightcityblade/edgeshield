@@ -1,16 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
+  cloudflareRateLimit,
+  createAstroMiddleware,
   createMiddleware,
+  createSvelteKitHandle,
   createVdfChallenge,
   csrfGuard,
   denoKV,
   honoMiddleware,
   memory,
+  multiTier,
   presets,
   rateLimit,
   runGuards,
   shield,
   slidingWindow,
+  tokenBucket,
+  leakyBucket,
+  blockedResponse,
+  retryAfterSeconds,
   upstash,
   VDF,
   vercelKV
@@ -20,6 +28,8 @@ describe("public exports", () => {
   it("exports core constructors", () => {
     expect(typeof rateLimit).toBe("function");
     expect(typeof slidingWindow).toBe("function");
+    expect(typeof tokenBucket).toBe("function");
+    expect(typeof leakyBucket).toBe("function");
     expect(typeof memory).toBe("function");
     expect(typeof upstash).toBe("function");
     expect(typeof createVdfChallenge).toBe("function");
@@ -32,6 +42,12 @@ describe("public exports", () => {
     expect(typeof runGuards).toBe("function");
     expect(typeof denoKV).toBe("function");
     expect(typeof presets.apiShield).toBe("function");
+    expect(typeof blockedResponse).toBe("function");
+    expect(typeof retryAfterSeconds).toBe("function");
+    expect(typeof multiTier).toBe("function");
+    expect(typeof createSvelteKitHandle).toBe("function");
+    expect(typeof createAstroMiddleware).toBe("function");
+    expect(typeof cloudflareRateLimit).toBe("function");
   });
 
   it("builds preset limiters", async () => {

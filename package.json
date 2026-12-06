@@ -1,6 +1,6 @@
 {
   "name": "edgeshield",
-  "version": "0.4.0",
+  "version": "0.8.0",
   "description": "Edge-native security toolkit with rate limiting, bot detection, and pluggable storage.",
   "type": "module",
   "keywords": [
@@ -23,6 +23,9 @@
   },
   "bugs": {
     "url": "https://github.com/jose-compu/edgeshield/issues"
+  },
+  "security": {
+    "url": "https://github.com/jose-compu/edgeshield/blob/main/SECURITY.md"
   },
   "license": "MIT",
   "sideEffects": false,
@@ -66,6 +69,10 @@
       "types": "./dist/storage/deno-kv.d.ts",
       "import": "./dist/storage/deno-kv.js"
     },
+    "./storage/cloudflare-rate-limit": {
+      "types": "./dist/storage/cloudflare-rate-limit.d.ts",
+      "import": "./dist/storage/cloudflare-rate-limit.js"
+    },
     "./middleware/nextjs": {
       "types": "./dist/middleware/nextjs.d.ts",
       "import": "./dist/middleware/nextjs.js"
@@ -77,6 +84,14 @@
     "./middleware/generic": {
       "types": "./dist/middleware/generic.d.ts",
       "import": "./dist/middleware/generic.js"
+    },
+    "./middleware/sveltekit": {
+      "types": "./dist/middleware/sveltekit.d.ts",
+      "import": "./dist/middleware/sveltekit.js"
+    },
+    "./middleware/astro": {
+      "types": "./dist/middleware/astro.d.ts",
+      "import": "./dist/middleware/astro.js"
     },
     "./presets": {
       "types": "./dist/presets/index.d.ts",
@@ -96,21 +111,23 @@
     "test": "vitest run",
     "test:bun": "bun run test",
     "test:deno": "deno test --allow-read test/deno/",
+    "test:miniflare": "vitest run --config vitest.miniflare.config.ts",
     "test:coverage": "vitest run --coverage",
     "docs:serve": "node scripts/docs-serve.mjs",
-    "security:audit": "npm audit --audit-level=moderate",
+    "security:audit": "npm audit --omit=dev --audit-level=moderate",
     "security:static": "npm run lint && npm run typecheck",
     "prepublishOnly": "npm run clean && npm run build && npm run test:coverage"
   },
   "devDependencies": {
-    "@eslint/js": "^9.24.0",
-    "@types/node": "^22.14.1",
-    "@vitest/coverage-v8": "^3.1.1",
-    "eslint": "^9.24.0",
-    "globals": "^16.0.0",
-    "tsup": "^8.4.0",
-    "typescript": "^5.8.3",
-    "typescript-eslint": "^8.29.0",
-    "vitest": "^3.1.1"
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^22.20.5",
+    "@vitest/coverage-v8": "^4.1.10",
+    "eslint": "^9.39.5",
+    "globals": "^16.5.0",
+    "miniflare": "^4.20260730.0",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.71.1",
+    "vitest": "^4.1.10"
   }
 }

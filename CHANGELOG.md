@@ -6,6 +6,48 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-09
+
+### Added
+
+- Miniflare / workerd CI job and `npm run test:miniflare` for Cloudflare KV adapter smoke + rate-limit integration
+
+## [0.7.0] - 2026-11-09
+
+### Added
+
+- `multiTier()` helper and `onDecision` analytics hooks on rate limit / bot guards
+- `presets.strict` / `presets.lenient`
+- SvelteKit and Astro middleware helpers
+- Cloudflare Rate Limiting binding adapter
+- Algorithm cheat sheet, expanded troubleshooting, `security.txt`, GitHub issue/PR templates
+- `examples/rate-limit-only` sample
+
+### Changed
+
+- Upstash `increment` uses REST pipeline (INCR + PEXPIRE) without Lua EVAL
+- CSRF `ignorePaths` `/**` matching uses path-segment boundaries
+- Bot fingerprint flags common crawler and CLI user-agents
+
+## [0.6.0] - 2026-10-10
+
+### Added
+
+- `retryAfterSeconds(result)` helper for 429 handling
+- Public export of `blockedResponse` for JSON 429/403 bodies
+
+### Changed
+
+- `npm run security:audit` audits production dependencies only (`--omit=dev`)
+
+## [0.5.0] - 2026-07-21
+
+### Added
+
+- Token bucket rate-limit algorithm (`tokenBucket(capacity, refillRate)`) ([#5](https://github.com/jose-compu/edgeshield/issues/5))
+- Leaky bucket rate-limit algorithm (`leakyBucket(capacity, drainRate)`) ([#5](https://github.com/jose-compu/edgeshield/issues/5))
+- Rate string parser for `"1/s"`, `"10/m"`, and `"100/h"` formats
+
 ## [0.4.0] - 2026-05-22
 
 ### Added
@@ -47,7 +89,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Memory and Upstash storage adapters
 - Next.js middleware helper
 
-[Unreleased]: https://github.com/jose-compu/edgeshield/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/jose-compu/edgeshield/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/jose-compu/edgeshield/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/jose-compu/edgeshield/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/jose-compu/edgeshield/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/jose-compu/edgeshield/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/jose-compu/edgeshield/compare/v0.1.0...v0.2.0
